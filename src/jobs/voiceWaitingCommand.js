@@ -6,7 +6,6 @@ const {
   listWaitingChannels,
   getPingRole,
   setPingRole,
-  clearPingRole,
   setNeverPing,
 } = require('../utils/voiceWaitingStore');
 
@@ -30,20 +29,24 @@ const command = new SlashCommandBuilder()
   )
   .addSubcommand(sub => sub
     .setName('setrole')
-    .setDescription('Legt die Rolle fest, die beim Alleine-Ping erwähnt wird (statt @here).')
+    .setDescription('Legt für einen Voice-Channel die Rolle fest, die statt @here erwähnt wird.')
+    .addChannelOption(opt => opt.setName('channel').setDescription('Voice-Channel').addChannelTypes(ChannelType.GuildVoice, ChannelType.GuildStageVoice).setRequired(true))
     .addRoleOption(opt => opt.setName('role').setDescription('Ping-Rolle').setRequired(true))
   )
   .addSubcommand(sub => sub
     .setName('clearrole')
-    .setDescription('Entfernt die Ping-Rolle, es wird wieder @here verwendet.')
+    .setDescription('Entfernt die Ping-Rolle eines Voice-Channels, dort wird wieder @here verwendet.')
+    .addChannelOption(opt => opt.setName('channel').setDescription('Voice-Channel').addChannelTypes(ChannelType.GuildVoice, ChannelType.GuildStageVoice).setRequired(true))
   )
   .addSubcommand(sub => sub
     .setName('anmelden')
     .setDescription('Du bekommst die Ping-Rolle und wirst bei Alleine-Pings benachrichtigt.')
+    .addChannelOption(opt => opt.setName('channel').setDescription('Für welchen Sprachkanal?').addChannelTypes(ChannelType.GuildVoice, ChannelType.GuildStageVoice))
   )
   .addSubcommand(sub => sub
     .setName('abmelden')
     .setDescription('Du verlierst die Ping-Rolle und wirst nicht mehr bei Alleine-Pings benachrichtigt.')
+    .addChannelOption(opt => opt.setName('channel').setDescription('Für welchen Sprachkanal? (leer = alle)').addChannelTypes(ChannelType.GuildVoice, ChannelType.GuildStageVoice))
   )
   .addSubcommand(sub => sub
     .setName('wiederfragen')
@@ -57,21 +60,109 @@ function hasPermission(member) {
     || member.permissions.has(PermissionsBitField.Flags.ManageGuild);
 }
 
+function mentionLabel(roleId) {
+  return roleId ? `<@&${roleId}>` : '`@here`';
+}
+
+// Überwachte Kanäle mit Ping-Rolle, gruppiert: Rolle → Kanal-IDs
+function groupChannelsByRole(guildId, logger) {
+  const groups = new Map();
+  for (const [channelId, { roleId }] of Object.entries(listWaitingChannels(guildId, logger))) {
+    if (roleId) groups.set(roleId, [...(groups.get(roleId) ?? []), channelId]);
+  }
+  return groups;
+}
+
+function formatChannels(channelIds) {
+  return channelIds.map(id => `<#${id}>`).join(', ');
+}
+
 function formatList(guildId, logger) {
   const data = listWaitingChannels(guildId, logger);
   const lines = Object.entries(data).map(([channelId, entry]) => {
     const waitMinutes = entry?.waitMinutes ?? '?';
     const notifyChannel = entry?.notifyChannelId ? `<#${entry.notifyChannelId}>` : '*(unbekannt)*';
-    return `• <#${channelId}> → Ping nach **${waitMinutes}** Min. alleine → Benachrichtigung in ${notifyChannel}`;
+    return `• <#${channelId}> → Ping nach **${waitMinutes}** Min. alleine → Benachrichtigung in ${notifyChannel} an ${mentionLabel(entry?.roleId)}`;
   });
-  const roleId = getPingRole(guildId, logger);
   if (!lines.length) lines.push('ℹ️ Keine Voice-Channels für den Alleine-Ping konfiguriert.');
-  lines.push(roleId ? `🔔 Ping-Rolle: <@&${roleId}>` : '🔔 Ping-Rolle: *(keine – es wird `@here` verwendet)*');
   return lines.join('\n');
 }
 
 module.exports = (client, logger = console) => {
   watchConfig(logger);
+
+  function reply(interaction, content) {
+    return interaction.reply({ content, flags: MessageFlags.Ephemeral, allowedMentions: { parse: [] } });
+  }
+
+  // An-/Abmelden für einen Kanal; ohne Kanal: abmelden überall, anmelden nur, wenn die Rolle eindeutig ist.
+  async function handleSubscription(interaction, subscribe) {
+    const { guildId, member } = interaction;
+    const channel = interaction.options.getChannel('channel');
+    const groups = groupChannelsByRole(guildId, logger);
+    let roleIds;
+
+    if (channel) {
+      if (!listWaitingChannels(guildId, logger)[channel.id]) {
+        await reply(interaction, `ℹ️ <#${channel.id}> wird nicht überwacht.`);
+        return;
+      }
+      const roleId = getPingRole(guildId, channel.id, logger);
+      if (!roleId) {
+        await reply(interaction, `ℹ️ Für <#${channel.id}> ist keine Ping-Rolle eingerichtet – der Alleine-Ping nutzt dort \`@here\`.`);
+        return;
+      }
+      roleIds = [roleId];
+    } else {
+      roleIds = [...groups.keys()];
+      if (!roleIds.length) {
+        await reply(interaction, 'ℹ️ Es ist keine Ping-Rolle eingerichtet – der Alleine-Ping nutzt `@here`.');
+        return;
+      }
+      if (subscribe && roleIds.length > 1) {
+        await reply(interaction, `ℹ️ Die Sprachkanäle haben eigene Ping-Rollen. Wähle bei \`/voicewait anmelden\` im Feld \`channel\` einen aus: ${formatChannels([...groups.values()].flat())}`);
+        return;
+      }
+    }
+
+    try {
+      for (const roleId of roleIds) {
+        if (subscribe) await member.roles.add(roleId);
+        else if (channel || member.roles.cache.has(roleId)) await member.roles.remove(roleId);
+      }
+    } catch (err) {
+      logger.error('❌ Voice-Wait: Rolle konnte nicht geändert werden:', err);
+      await reply(interaction, '❌ Ich kann die Rolle nicht vergeben. Der Bot braucht **Rollen verwalten** und seine Rolle muss über der Ping-Rolle stehen.');
+      return;
+    }
+
+    // Teilen sich Kanäle eine Rolle, gilt die Änderung für alle davon, also alle nennen.
+    const where = ` für ${formatChannels(roleIds.flatMap(id => groups.get(id)))}`;
+    await reply(interaction, subscribe
+      ? `✅ Du hast jetzt <@&${roleIds[0]}> und bekommst Alleine-Pings${where}.`
+      : `✅ Du bekommst keine Alleine-Pings mehr${where}.`);
+  }
+
+  // Setzt (role) oder entfernt (null) die Ping-Rolle eines überwachten Kanals.
+  async function handleRoleConfig(interaction, role) {
+    const { guildId } = interaction;
+    const channel = interaction.options.getChannel('channel');
+
+    if (!listWaitingChannels(guildId, logger)[channel.id]) {
+      await reply(interaction, `❌ <#${channel.id}> wird noch nicht überwacht. Richte ihn zuerst mit \`/voicewait set\` ein.`);
+      return;
+    }
+
+    const changed = setPingRole(guildId, channel.id, role?.id ?? null, logger);
+    if (changed) logger.info(`📝 Voice-Wait Ping-Rolle geändert: guild=${guildId} channel=${channel.id} role=${role?.id ?? 'keine'}`);
+    if (role) {
+      await reply(interaction, `✅ Alleine-Pings für <#${channel.id}> erwähnen jetzt <@&${role.id}>. Mitglieder holen sie sich mit \`/voicewait anmelden\`.`);
+      return;
+    }
+    await reply(interaction, changed
+      ? `✅ Ping-Rolle entfernt, für <#${channel.id}> wird wieder \`@here\` verwendet.`
+      : `ℹ️ Für <#${channel.id}> war keine Ping-Rolle eingerichtet.`);
+  }
 
   client.on('interactionCreate', async (interaction) => {
     if (!interaction.isChatInputCommand() || interaction.commandName !== 'voicewait') return;
@@ -91,38 +182,12 @@ module.exports = (client, logger = console) => {
       }
 
       if (SELF_SERVICE.includes(sub)) {
-        const roleId = getPingRole(interaction.guildId, logger);
-        if (!roleId) {
-          await interaction.reply({ content: 'ℹ️ Es ist keine Ping-Rolle eingerichtet – der Alleine-Ping nutzt `@here`.', flags: MessageFlags.Ephemeral });
-          return;
-        }
-        try {
-          if (sub === 'anmelden') await interaction.member.roles.add(roleId);
-          else await interaction.member.roles.remove(roleId);
-        } catch (err) {
-          logger.error('❌ Voice-Wait: Rolle konnte nicht geändert werden:', err);
-          await interaction.reply({ content: '❌ Ich kann die Rolle nicht vergeben. Der Bot braucht **Rollen verwalten** und seine Rolle muss über der Ping-Rolle stehen.', flags: MessageFlags.Ephemeral });
-          return;
-        }
-        await interaction.reply({
-          content: sub === 'anmelden' ? `✅ Du hast jetzt <@&${roleId}> und wirst bei Alleine-Pings benachrichtigt.` : `✅ Du hast <@&${roleId}> abgegeben und wirst nicht mehr benachrichtigt.`,
-          flags: MessageFlags.Ephemeral,
-          allowedMentions: { parse: [] },
-        });
+        await handleSubscription(interaction, sub === 'anmelden');
         return;
       }
 
-      if (sub === 'setrole') {
-        const role = interaction.options.getRole('role');
-        setPingRole(interaction.guildId, role.id, logger);
-        logger.info(`📝 Voice-Wait Ping-Rolle gesetzt: guild=${interaction.guildId} role=${role.id}`);
-        await interaction.reply({ content: `✅ Alleine-Pings erwähnen jetzt <@&${role.id}>. Mitglieder holen sie sich mit \`/voicewait anmelden\`.`, flags: MessageFlags.Ephemeral, allowedMentions: { parse: [] } });
-        return;
-      }
-
-      if (sub === 'clearrole') {
-        const removed = clearPingRole(interaction.guildId, logger);
-        await interaction.reply({ content: removed ? '✅ Ping-Rolle entfernt, es wird wieder `@here` verwendet.' : 'ℹ️ Es war keine Ping-Rolle eingerichtet.', flags: MessageFlags.Ephemeral });
+      if (sub === 'setrole' || sub === 'clearrole') {
+        await handleRoleConfig(interaction, sub === 'setrole' ? interaction.options.getRole('role') : null);
         return;
       }
 
@@ -138,7 +203,7 @@ module.exports = (client, logger = console) => {
         setWaitingChannel(interaction.guildId, channel.id, waitMinutes, interaction.channelId, logger);
         client.emit('voiceWaitConfigChanged', channel);
         logger.info(`📝 Voice-Wait gesetzt: guild=${interaction.guildId} channel=${channel.id} waitMinutes=${waitMinutes} notifyChannel=${interaction.channelId}`);
-        await interaction.reply({ content: `✅ <#${channel.id}> wird jetzt überwacht. Wenn dort jemand **${waitMinutes}** Minute(n) alleine ist, kommt ein \`@here\`-Ping hier in <#${interaction.channelId}>.`, flags: MessageFlags.Ephemeral });
+        await interaction.reply({ content: `✅ <#${channel.id}> wird jetzt überwacht. Wenn dort jemand **${waitMinutes}** Minute(n) alleine ist, kommt hier in <#${interaction.channelId}> ein Ping an ${mentionLabel(getPingRole(interaction.guildId, channel.id, logger))}.`, flags: MessageFlags.Ephemeral, allowedMentions: { parse: [] } });
         return;
       }
 
