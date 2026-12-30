@@ -1,30 +1,34 @@
 # Bard – Hinweise für Claude
 
-Discord-Bot (Node, CommonJS, discord.js 14, deutsche Texte/Logs mit Emoji). Jobs in `src/jobs/` werden automatisch geladen (`src/events/ready.js`, **ein `.command` pro Datei**, globale Slash-Command-Registrierung). Hilfetext in `src/jobs/listCommand.js` bei neuen Befehlen ergänzen. Deployment: Docker (`carnages/bard:latest`), die CI baut bei jedem Push auf `main` das Image, ein Merge deployt also den Bot neu.
+Discord-Bot für einen Spiele-/D&D-Server (Node, CommonJS, discord.js 14, keine Datenbank, nur JSON-Dateien). Texte und Logs deutsch mit Emoji, Zeitzone Europe/Vienna. Das Repo ist öffentlich: keine Secrets committen.
+
+## Wegweiser: nur lesen, was die Aufgabe braucht
+| Aufgabe | Lesen |
+|---|---|
+| Chat, `/voicewait`, `/dndchar`, `/serverstatus`, `/cls`, Event-Autostart, Logging, Env, Betrieb | passender Abschnitt in `docs/features.md`, dann nur die dort genannte Datei |
+| Werwolf-Rolle | `docs/werewolf-roles.md` + `src/games/werewolf/roles/_template.js` (Engine nicht nötig) |
+| Werwolf-/Secret-Hitler-Regeln | `src/games/<spiel>/engine.js` + zugehöriger Test |
+| Discord-Ablauf eines Spiels | `src/jobs/werewolf.js` bzw. `secretHitler.js` (groß): erst `grep -n "^  // ------\|^  async function"`, dann Abschnitt lesen |
+| Neues Spiel, `/game`-Command | `docs/games-concept.md` |
+| Web-Spielplan | `src/web/boardServer.js`, `src/web/public/<spiel>.js` |
+
+Nie ganz lesen: `package-lock.json`. `npm test` mit `| tail -9` aufrufen, bei Fehlern gezielt nachsehen.
+
+## Aufbau
+```
+src/index.js             Client, Logger, Fehler-Handler, Login
+src/events/ready.js      lädt alle src/jobs/*.js, registriert Slash-Commands global
+src/jobs/                ein Feature pro Datei: module.exports = (client, logger) => {}, optional EIN .command
+src/utils/               JSON-Stores, Logger, Fehler-DMs, Gemini, Hosting-Server
+src/games/core/          store (games.json), sessions (ein Spiel pro Server, Feld `type`), messenger, lobby
+src/games/<spiel>/       reine Engine; werewolf zusätzlich setup.js, teams.js, roles/
+src/web/                 Live-Spielplan (HTTP + SSE), ein Server für alle Spiele
+test/                    node --test
+```
 
 ## Spielmodi (Secret Hitler `/sh`, Werwolf `/ww`)
-Gespielt wird im Discord-Sprachkanal, Aktionen laufen über Buttons/Auswahlmenüs, Geheimes per DM (Fallback: Button „Meine Aktion“ mit Ephemeral-Antwort), der öffentliche Spielplan ist eine Live-Webseite (SSE) auf dagon.at.
-
-```
-src/games/core/        gemeinsamer Kern: store.js (games.json, Migration von secretHitler.json),
-                       sessions.js (ein Spiel pro Server, Feld `type`), messenger.js (say/dm/
-                       deliverPrivate/setMute, Button-/Select-Builder), lobby.js (nur Host automatisch in der Lobby, join/leave/begin)
-src/games/secretHitler/engine.js   reine Engine (5–10 Spieler)
-src/games/werewolf/    engine.js (reine Engine, 5–16 Spieler), setup.js (Rollen-Vorschau/Validierung),
-                       teams.js, roles/ (siehe unten)
-src/jobs/secretHitler.js, werewolf.js   Discord-Schicht (Command, Lobby, Prompts, Timer, Voice)
-src/web/               boardServer.js (Node-http + SSE, ein Server für alle Spiele),
-                       public/ board.js (Kern + Renderer-Registry), sh.js, ww.js, board.css
-deploy/nginx/          Reverse-Proxy dagon.at/sh/<code>/ (SSE: proxy_buffering off)
-test/                  node --test (Engines inkl. Zufallssimulationen)
-docs/                  games-concept.md (Konzept/Status/Roadmap), werewolf-roles.md (Rollen-Anleitung)
-```
-
-- **Konzept, Roadmap und offene Punkte:** `docs/games-concept.md` – vor Arbeit an weiteren Spielen zuerst lesen. Offen: gemeinsamer `/game`-Command mit Spielregister, weitere Spiele (Avalon, Spyfall …).
-- **Neues Spiel:** Engine (rein, mit Tests) in `src/games/<spiel>/`, Discord-Schicht als Job-Datei mit eigenem customId-Präfix (`sh:`, `ww:`), Kern aus `src/games/core/` nutzen, Web-Renderer `public/<spiel>.js` + Eintrag in `board.html` und in der Whitelist von `boardServer.js`.
-
-### Werwolf-Rollen (leicht erweiterbar)
-Die Engine kennt keine konkrete Rolle. **Eine Rolle = eine Datei** in `src/games/werewolf/roles/<village|wolves|neutral>/` (drei Seiten: Dorf, Werwolf, Neutral), automatisch geladen über die Registry `roles/index.js`; der Ordner muss zum `team` passen. Neue Rolle: `roles/_template.js` kopieren, nur benötigte Hooks ausfüllen (`defaultCount`, `night.*`, `deathTrigger`, `initState`, `onDeath`, `checkWin`, `ui`-Texte für die Prompts). Die Discord-Oberfläche (Prompts, Optionen-Menü der Lobby) füllt sich daraus automatisch. Details und Hook-Liste: `docs/werewolf-roles.md`. Aktuell: Dorf – Dorfbewohner, Seherin, Doktor, Hexe, Jäger, Bürgermeister, Granny · Werwölfe – Werwolf, Alphawolf · Neutral – Narr, Vampir, Lyncher (standardmäßig aus). Generische Engine-Hooks u. a.: `night.group`, `resolveNight`/`ctx.visits|immune|conversions`, `voteWeight`, `packWeight`, `replaces`, `hostile`, `onPlayerDeath`, `extraInfo`.
+Gespielt wird im Sprachkanal, Aktionen laufen über Buttons/Auswahlmenüs (customId `<präfix>:<aktion>:<guildId>:<arg>`, Präfix `sh`/`ww`), Geheimes per DM (Fallback: Button „Meine Aktion“, ephemeral), der öffentliche Spielplan ist eine Webseite auf dagon.at.
+Werwolf: Die Engine kennt keine konkrete Rolle. **Eine Rolle = eine Datei** in `roles/<village|wolves|neutral>/`, automatisch geladen; Lobby-Menü und Prompts füllen sich daraus.
 
 ### Werwolf-Ablauf (Discord)
 Lobby mit Host-Optionen (Spezialrollen, Wolfsanzahl, Zeitprofil, Rollen aufdecken) → Nacht (alle server-gemutet, Wölfe im privaten Thread, Aktionen per DM) → Tag (Diskussion, Abstimmung per Button + ephemeres Menü) → Phasen-Timer: `state.deadline` ist persistiert, ein Tick alle 5 s ruft bei Ablauf `forceAdvance()`. Aktionen pro Server werden per Lock serialisiert. Bot-Rechte: Private Threads erstellen, Threads verwalten, Mitglieder stummschalten (Fallbacks vorhanden).
@@ -33,8 +37,11 @@ Lobby mit Host-Optionen (Spezialrollen, Wolfsanzahl, Zeitprofil, Rollen aufdecke
 - Spiellogik = reine Engine ohne Discord-Abhängigkeit, Zufall nur über übergebenen `rng`, Zustand JSON-serialisierbar (Persistenz/Neustart); getestet mit `npm test` (`node --test`).
 - Illegale Züge werfen einen Error, Aktionen geben Events zurück (Events mit `to` sind privat).
 - Geheimnisse nur per DM/Ephemeral, nie in `publicView`/Board-State.
-- Persistenz: `games.json` in `DATA_DIR` (Docker-Volume `/data`), atomar geschrieben; laufende Spiele werden beim Start wiederhergestellt (jeder Deploy startet den Container neu).
-- Statische Bot-Texte (Voice-Wait-Ping/-DM) formuliert optional die Gemini-Free-API (`src/utils/gemini.js`, `GEMINI_API_KEY`, optional `GEMINI_MODEL`, Standard `gemini-3.5-flash-lite`): Erwähnungen, Namen und Links setzt immer der Bot (Platzhalter), bei fehlendem Key/Fehler/ungültiger Antwort gilt der feste Fallback-Text. Voice-Wait-Pings werden gelöscht, sobald die Person geht oder jemand dazukommt (`__activePings` im Store, überlebt Neustarts); `/cls` löscht alle Bot-Nachrichten in einem Kanal.
-- Neue Env-Variablen auch in `docker-compose.yml` ergänzen (dort wird nur durchgereicht, was aufgelistet ist). Web-Board nur aktiv mit `WEB_BASE_URL` (+ `WEB_PORT`, Standard 3000).
-- Lizenz Secret Hitler: CC BY-NC-SA 4.0 – Credit im Board-Footer und in `/sh regeln`, nur nicht-kommerziell. Bei Werwolf keine geschützten Kartennamen/Artworks anderer Verlage.
-- Discord-Teile wurden bisher nur mit Fake-Clients getestet; vor Spielabenden einmal mit echten Accounts durchspielen.
+- Neuer Befehl: `src/jobs/listCommand.js` ergänzen. Die `/list`-Antwort ist eine einzige Nachricht, Discord erlaubt 2000 Zeichen (derzeit rund 1780).
+- Neue Testdatei: in `package.json` unter `scripts.test` eintragen, die Dateien sind dort einzeln aufgelistet.
+- Neue Env-Variable: auch in `docker-compose.yml`, dort wird nur durchgereicht, was aufgelistet ist.
+- Persistenz in `DATA_DIR` (Docker-Volume `/data`) über `src/utils/dataFilePath.js`; laufende Spiele überleben Neustarts.
+- Push/Merge auf `main` baut `carnages/bard:latest` und deployt den Bot neu (auch bei reinen Doku-Änderungen). Die CI führt keine Tests aus, also vorher lokal testen.
+- Secret Hitler: CC BY-NC-SA 4.0, Credit im Board-Footer und in `/sh regeln` behalten, nur nicht-kommerziell. Werwolf: keine geschützten Kartennamen/Artworks.
+- Discord-Teile der Spiele wurden bisher nur mit Fake-Clients getestet; vor Spielabenden einmal mit echten Accounts durchspielen.
+- Doku aktuell halten: Verhalten in `docs/features.md`, hier nur, was fast jede Aufgabe braucht.
