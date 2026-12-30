@@ -1,18 +1,23 @@
-// Minimaler HTTP-Server (ohne Dependencies) für das Secret-Hitler-Board.
+// Minimaler HTTP-Server (ohne Dependencies) für die Spielpläne und die Musik-Sendeseite.
 // Routen (Präfix-agnostisch, damit ein Reverse Proxy frei mappen kann):
 //   .../<code>/          HTML
 //   .../<code>/state     JSON (öffentliche Sicht)
 //   .../<code>/events    SSE Live-Updates
+//   .../<code>/audio     Musik vom PC (nur Codes, die per mount() angemeldet sind)
 const http = require('http');
 const fs = require('fs');
 const path = require('path');
 
 const PUBLIC_DIR = path.join(__dirname, 'public');
-const ROUTE = /\/([a-f0-9]{12})(\/(state|events|(?:board|sh|ww)\.js|board\.css)?)?$/;
+const ROUTE = /\/([a-f0-9]{12})(\/(state|events|audio|(?:board|sh|ww|musik|musik-worklet)\.js|board\.css)?)?$/;
 const MIME = { js: 'text/javascript; charset=utf-8', css: 'text/css; charset=utf-8' };
 
 const views = new Map(); // code -> öffentliche Sicht
 const clients = new Map(); // code -> Set<res>
+const mounts = new Map(); // code -> (req, res, what) => {}, für alles außer Spielplänen
+
+const mount = (code, handler) => mounts.set(code, handler);
+const unmount = (code) => mounts.delete(code);
 
 function publish(code, view) {
   views.set(code, view);
@@ -51,6 +56,14 @@ function start({ port, logger = console }) {
       });
       return;
     }
+    const mounted = mounts.get(code);
+    if (mounted) {
+      Promise.resolve(mounted(req, res, what)).catch((err) => {
+        logger.error('❌ Web-Server: Fehler bei einer Anfrage:', err);
+        if (!res.headersSent) res.writeHead(500).end();
+      });
+      return;
+    }
     const view = views.get(code);
     if (!view) { res.writeHead(404, baseHeaders).end('Spiel nicht gefunden'); return; }
 
@@ -80,4 +93,4 @@ function start({ port, logger = console }) {
   return server;
 }
 
-module.exports = { start, publish, remove };
+module.exports = { start, publish, remove, mount, unmount };
