@@ -61,7 +61,7 @@ Ping, wenn jemand X Minuten allein im überwachten Sprachkanal sitzt.
 | `DATA_DIR` | im Dockerfile `/data` | nein |
 
 ## Betrieb
-- GitHub Action bei Push auf `main`: `carnages/bard:latest` und `:<sha>` zu Docker Hub. Wie der Server das Image zieht, steht nicht im Repo.
+- Das Image wird in Portainer direkt aus dem Git-Repo gebaut, es gibt keinen automatischen Build. `carnages/bard:latest` auf Docker Hub wird nicht mehr aktualisiert: Beim Neuerstellen des Containers nicht neu pullen, sonst läuft der alte Stand.
 - Container mit `network_mode: host`; Mounts: `/data`, `/hosting` (nur lesen), Docker-Socket.
 - Nginx: `deploy/nginx/dagon.at-sh.conf` leitet `dagon.at/sh/<code>/` an Port 3000 weiter (SSE: `proxy_buffering off`), auch für Werwolf.
 - Intents: Guilds, GuildMembers, GuildVoiceStates, GuildMessages, MessageContent, DirectMessages (GuildMembers und MessageContent im Developer Portal aktivieren).
