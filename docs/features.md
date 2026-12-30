@@ -30,7 +30,7 @@ Ping, wenn jemand X Minuten allein im überwachten Sprachkanal sitzt.
 - Zugang: Code im Pfad plus Schlüssel, der im Link nur hinter dem `#` steht und als `Authorization`-Header kommt. Beides gilt nur für diese Übertragung. Ein neuer Tab löst den alten ab.
 - Ende: `/musik stop`, Kanal 1 Min. leer, 15 Min. nichts empfangen, Bard getrennt oder neu gestartet (Sitzungen nur im RAM). Wird Bard verschoben, spielt es im neuen Kanal weiter.
 - Pro Server gibt es nur eine Sprachverbindung. Jede Funktion, die beitritt, muss vorher `getVoiceConnection(guildId)` prüfen.
-- RØDECaster Duo: Musikkanal als eigener Windows-Eingang über Settings → Outputs → Multitrack: USB 1 Output „Post-Fader“ (Fader wirkt mit), USB 1 Input „Expanded“, dazu RØDEs Virtual-Devices-Treiber.
+- RØDECaster Duo, Musik auf USB 2: Output → Routing → Ausgang USB 2 → Custom, dort alles außer USB 2 abschalten. Dann liefert das Aufnahmegerät von USB 2 am PC nur die Musik. Alternative: Multitrack über RØDEs Virtual-Devices-Treiber (USB 1 Output „Post-Fader“, USB 1 Input „Expanded“). Beides nicht am Gerät getestet.
 
 ## Kleinere Befehle und Jobs
 - `clsCommand.js`: `/cls` löscht Bot-Nachrichten im Kanal, durchsucht max. 1000 Nachrichten (Manage Messages).
