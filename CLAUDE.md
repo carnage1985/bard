@@ -42,7 +42,7 @@ Lobby mit Host-Optionen (Spezialrollen, Wolfsanzahl, Zeitprofil, Rollen aufdecke
 - Neue Testdatei: in `package.json` unter `scripts.test` eintragen, die Dateien sind dort einzeln aufgelistet.
 - Neue Env-Variable: auch in `docker-compose.yml`, dort wird nur durchgereicht, was aufgelistet ist.
 - Persistenz in `DATA_DIR` (Docker-Volume `/data`) über `src/utils/dataFilePath.js`; laufende Spiele überleben Neustarts.
-- Push/Merge auf `main` baut `carnages/bard:latest` und deployt den Bot neu (auch bei reinen Doku-Änderungen). Die CI führt keine Tests aus, also vorher lokal testen.
+- Kein automatisches Deploy und keine CI: Ein Merge auf `main` ist erst live, wenn das Image in Portainer aus dem Git-Repo neu gebaut wird. Nach Code-Änderungen darauf hinweisen, Tests vorher lokal ausführen.
 - Secret Hitler: CC BY-NC-SA 4.0, Credit im Board-Footer und in `/sh regeln` behalten, nur nicht-kommerziell. Werwolf: keine geschützten Kartennamen/Artworks.
 - Discord-Teile der Spiele wurden bisher nur mit Fake-Clients getestet; vor Spielabenden einmal mit echten Accounts durchspielen.
 - Doku aktuell halten: Verhalten in `docs/features.md`, hier nur, was fast jede Aufgabe braucht.
