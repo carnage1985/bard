@@ -8,7 +8,8 @@ Nachschlagewerk: nur den Abschnitt lesen, der zur Aufgabe passt. Die Spiele steh
 ## Voice-Wait: `voiceWaiting.js` (Logik), `voiceWaitingCommand.js`, `utils/voiceWaitingStore.js`
 Ping, wenn jemand X Minuten allein im überwachten Sprachkanal sitzt.
 - Ablauf: `voiceStateUpdate` oder Scan jede Minute → `inspectChannel` → DM-Rückfrage (`vw:ping|skip|never`, 30 s) → `sendPing`. Keine Antwort oder DMs zu = es wird gepingt.
-- Der Ping geht in den Kanal, in dem `/voicewait set` ausgeführt wurde. Mit Ping-Rolle wird diese erwähnt, sonst `@here`.
+- Der Ping geht in den Kanal, in dem `/voicewait set` ausgeführt wurde. Hat der Kanal eine Ping-Rolle (`setrole channel: role:`, Feld `roleId` am Kanal-Eintrag), wird nur sie erwähnt, sonst `@here`. Die frühere serverweite Rolle (`__pingRoles`) wird beim Laden einmalig auf die überwachten Kanäle übertragen.
+- `anmelden/abmelden` nehmen optional `channel:`. Ohne Kanal: Abmelden gilt überall, Anmelden nur, wenn es genau eine Ping-Rolle gibt, sonst nennt der Bot die Auswahl.
 - Der Ping wird gelöscht, sobald die Person geht oder jemand dazukommt. Aktive Pings stehen als `__activePings` im Store und werden nach einem Neustart abgeglichen.
 - Rechte: `set/remove/list/setrole/clearrole` Manage Channels oder Manage Server; `anmelden/abmelden/wiederfragen` alle.
 - Texte: `utils/gemini.js` formuliert optional nur den Satz. Erwähnungen, Namen und Links setzt der Bot über Platzhalter; ohne Key, bei Fehler oder ungültiger Antwort gilt der Fallback-Text.

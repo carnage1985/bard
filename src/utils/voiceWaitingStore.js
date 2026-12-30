@@ -37,6 +37,7 @@ function readConfig(logger) {
     lastConfigMtimeMs = stats.mtimeMs;
     loaded = true;
     logger?.info('🕒 voiceWaiting.json neu geladen.');
+    migrateServerRoles(logger);
   } catch (err) {
     if (err.code === 'ENOENT') {
       const hasExistingConfig = Object.keys(config).length > 0;
@@ -76,7 +77,8 @@ function watchConfig(logger) {
 function setWaitingChannel(guildId, channelId, waitMinutes, notifyChannelId, logger) {
   ensureLoaded(logger);
   if (!config[guildId]) config[guildId] = {};
-  config[guildId][channelId] = { waitMinutes, notifyChannelId };
+  // Die Ping-Rolle des Kanals bleibt beim erneuten Einrichten erhalten.
+  config[guildId][channelId] = { ...config[guildId][channelId], waitMinutes, notifyChannelId };
   persist(logger);
 }
 
@@ -98,26 +100,30 @@ function listWaitingChannels(guildId, logger) {
   return config?.[guildId] ?? {};
 }
 
-// Ping-Rolle pro Server (Schlüssel `__pingRoles`, kollidiert nicht mit Guild-IDs)
-function getPingRole(guildId, logger) {
-  ensureLoaded(logger);
-  return config?.__pingRoles?.[guildId] ?? null;
+// Ping-Rolle eines überwachten Kanals (Feld `roleId`), ohne Rolle wird @here verwendet
+function getPingRole(guildId, channelId, logger) {
+  return listWaitingChannels(guildId, logger)[channelId]?.roleId ?? null;
 }
 
-function setPingRole(guildId, roleId, logger) {
+// `null` entfernt die Rolle. Gibt zurück, ob sich etwas geändert hat.
+function setPingRole(guildId, channelId, roleId, logger) {
   ensureLoaded(logger);
-  if (!config.__pingRoles) config.__pingRoles = {};
-  config.__pingRoles[guildId] = roleId;
-  persist(logger);
-}
-
-function clearPingRole(guildId, logger) {
-  ensureLoaded(logger);
-  if (!config.__pingRoles?.[guildId]) return false;
-  delete config.__pingRoles[guildId];
-  if (!Object.keys(config.__pingRoles).length) delete config.__pingRoles;
+  const entry = config[guildId]?.[channelId];
+  if (!entry || (entry.roleId ?? null) === roleId) return false;
+  if (roleId) entry.roleId = roleId; else delete entry.roleId;
   persist(logger);
   return true;
+}
+
+// Früher gab es eine Rolle pro Server (`__pingRoles`): einmalig auf die überwachten Kanäle ohne eigene Rolle übertragen.
+function migrateServerRoles(logger) {
+  if (!config.__pingRoles) return;
+  for (const [guildId, roleId] of Object.entries(config.__pingRoles)) {
+    for (const entry of Object.values(config[guildId] ?? {})) entry.roleId ??= roleId;
+  }
+  delete config.__pingRoles;
+  persist(logger);
+  logger?.info('📦 Voice-Wait: serverweite Ping-Rolle auf die überwachten Kanäle übertragen.');
 }
 
 // Personen, die nie einen Alleine-Ping auslösen wollen (Schlüssel `__neverPing`)
@@ -176,7 +182,6 @@ module.exports = {
   setNeverPing,
   getPingRole,
   setPingRole,
-  clearPingRole,
   watchConfig,
   setWaitingChannel,
   removeWaitingChannel,

@@ -59,7 +59,7 @@ module.exports = (client, logger = console) => {
       notifyChannel = voiceChannel;
     }
 
-    const roleId = getPingRole(voiceChannel.guild.id, logger);
+    const roleId = getPingRole(voiceChannel.guild.id, voiceChannel.id, logger);
     const sent = await notifyChannel.send({
       content: await buildPingMessage(member, voiceChannel, roleId, logger),
       allowedMentions: roleId ? { roles: [roleId] } : { parse: ['everyone'] },

@@ -37,7 +37,7 @@ Lobby mit Host-Optionen (Spezialrollen, Wolfsanzahl, Zeitprofil, Rollen aufdecke
 - Spiellogik = reine Engine ohne Discord-Abhängigkeit, Zufall nur über übergebenen `rng`, Zustand JSON-serialisierbar (Persistenz/Neustart); getestet mit `npm test` (`node --test`).
 - Illegale Züge werfen einen Error, Aktionen geben Events zurück (Events mit `to` sind privat).
 - Geheimnisse nur per DM/Ephemeral, nie in `publicView`/Board-State.
-- Neuer Befehl: `src/jobs/listCommand.js` ergänzen. Die `/list`-Antwort ist eine einzige Nachricht, Discord erlaubt 2000 Zeichen (derzeit rund 1780).
+- Neuer Befehl: `src/jobs/listCommand.js` ergänzen. Die `/list`-Antwort ist eine einzige Nachricht, Discord erlaubt 2000 Zeichen (derzeit rund 1840).
 - Neue Testdatei: in `package.json` unter `scripts.test` eintragen, die Dateien sind dort einzeln aufgelistet.
 - Neue Env-Variable: auch in `docker-compose.yml`, dort wird nur durchgereicht, was aufgelistet ist.
 - Persistenz in `DATA_DIR` (Docker-Volume `/data`) über `src/utils/dataFilePath.js`; laufende Spiele überleben Neustarts.
