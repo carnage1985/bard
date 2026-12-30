@@ -5,7 +5,7 @@ Discord-Bot für einen Spiele-/D&D-Server (Node, CommonJS, discord.js 14, keine 
 ## Wegweiser: nur lesen, was die Aufgabe braucht
 | Aufgabe | Lesen |
 |---|---|
-| Chat, `/voicewait`, `/dndchar`, `/serverstatus`, `/cls`, Event-Autostart, Logging, Env, Betrieb | passender Abschnitt in `docs/features.md`, dann nur die dort genannte Datei |
+| Chat, `/voicewait`, `/musik`, `/dndchar`, `/serverstatus`, `/cls`, Event-Autostart, Logging, Env, Betrieb | passender Abschnitt in `docs/features.md`, dann nur die dort genannte Datei |
 | Werwolf-Rolle | `docs/werewolf-roles.md` + `src/games/werewolf/roles/_template.js` (Engine nicht nötig) |
 | Werwolf-/Secret-Hitler-Regeln | `src/games/<spiel>/engine.js` + zugehöriger Test |
 | Discord-Ablauf eines Spiels | `src/jobs/werewolf.js` bzw. `secretHitler.js` (groß): erst `grep -n "^  // ------\|^  async function"`, dann Abschnitt lesen |
@@ -22,6 +22,7 @@ src/jobs/                ein Feature pro Datei: module.exports = (client, logger
 src/utils/               JSON-Stores, Logger, Fehler-DMs, Gemini, Hosting-Server
 src/games/core/          store (games.json), sessions (ein Spiel pro Server, Feld `type`), messenger, lobby
 src/games/<spiel>/       reine Engine; werewolf zusätzlich setup.js, teams.js, roles/
+src/music/               Puffer und Empfang für /musik
 src/web/                 Live-Spielplan (HTTP + SSE), ein Server für alle Spiele
 test/                    node --test
 ```
@@ -37,7 +38,7 @@ Lobby mit Host-Optionen (Spezialrollen, Wolfsanzahl, Zeitprofil, Rollen aufdecke
 - Spiellogik = reine Engine ohne Discord-Abhängigkeit, Zufall nur über übergebenen `rng`, Zustand JSON-serialisierbar (Persistenz/Neustart); getestet mit `npm test` (`node --test`).
 - Illegale Züge werfen einen Error, Aktionen geben Events zurück (Events mit `to` sind privat).
 - Geheimnisse nur per DM/Ephemeral, nie in `publicView`/Board-State.
-- Neuer Befehl: `src/jobs/listCommand.js` ergänzen. Die `/list`-Antwort ist eine einzige Nachricht, Discord erlaubt 2000 Zeichen (derzeit rund 1840).
+- Neuer Befehl: `src/jobs/listCommand.js` ergänzen. Die `/list`-Antwort ist eine einzige Nachricht, Discord erlaubt 2000 Zeichen (derzeit rund 1940).
 - Neue Testdatei: in `package.json` unter `scripts.test` eintragen, die Dateien sind dort einzeln aufgelistet.
 - Neue Env-Variable: auch in `docker-compose.yml`, dort wird nur durchgereicht, was aufgelistet ist.
 - Persistenz in `DATA_DIR` (Docker-Volume `/data`) über `src/utils/dataFilePath.js`; laufende Spiele überleben Neustarts.

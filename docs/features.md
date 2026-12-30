@@ -23,6 +23,15 @@ Ping, wenn jemand X Minuten allein im überwachten Sprachkanal sitzt.
 - Containerstatus über den Docker-Socket, Spielerzahlen über gamedig (`source|valve|a2s` → `protocol-valve`). Loopback-Query-Hosts werden durch den Host aus `address` ersetzt.
 - Fehlgeschlagene Queries loggen über `logger.debug`, das unser Logger nicht hat, sind also unsichtbar. Zum Prüfen `/serverstatus test`.
 
+## Musik vom PC: `jobs/musik.js`, `music/opusQueue.js`, `music/receiver.js`, `web/public/musik*`
+`/musik start|stop` (Standard Manage Server, änderbar unter Servereinstellungen → Integrationen): Bard tritt dem Sprachkanal bei und gibt ephemeral einen Link zur Sendeseite aus.
+- Weg: Browser nimmt ein Audiogerät auf (AudioWorklet), kodiert Opus (WebCodecs, 128 kbit/s stereo, 20 ms) und schickt alle 200 ms einen `POST .../<code>/audio`. Bard puffert 400 ms und reicht die Pakete unverändert an Discord weiter, ohne ffmpeg oder Encoder.
+- Bewusst POST statt WebSocket: läuft über den vorhandenen Nginx-Block. Das sind rund 5 Zeilen pro Sekunde im Access-Log.
+- Zugang: Code im Pfad plus Schlüssel, der im Link nur hinter dem `#` steht und als `Authorization`-Header kommt. Beides gilt nur für diese Übertragung. Ein neuer Tab löst den alten ab.
+- Ende: `/musik stop`, Kanal 1 Min. leer, 15 Min. nichts empfangen, Bard getrennt oder neu gestartet (Sitzungen nur im RAM). Wird Bard verschoben, spielt es im neuen Kanal weiter.
+- Pro Server gibt es nur eine Sprachverbindung. Jede Funktion, die beitritt, muss vorher `getVoiceConnection(guildId)` prüfen.
+- RØDECaster Duo, Musik auf USB 2: Output → Routing → Ausgang USB 2 → Custom, dort alles außer USB 2 abschalten. Dann liefert das Aufnahmegerät von USB 2 am PC nur die Musik. Alternative: Multitrack über RØDEs Virtual-Devices-Treiber (USB 1 Output „Post-Fader“, USB 1 Input „Expanded“). Beides nicht am Gerät getestet.
+
 ## Kleinere Befehle und Jobs
 - `clsCommand.js`: `/cls` löscht Bot-Nachrichten im Kanal, durchsucht max. 1000 Nachrichten (Manage Messages).
 - `testNotificationCommand.js`: `/testnotification`, Test-DM an den Besitzer (Administrator).
@@ -44,7 +53,7 @@ Ping, wenn jemand X Minuten allein im überwachten Sprachkanal sitzt.
 | `LOG_CHANNEL_ID` | Log-Kanal | ja |
 | `GROQ_API_KEY` | KI-Chat | ja |
 | `GEMINI_API_KEY`, `GEMINI_MODEL` | Voice-Wait-Texte, Standardmodell in `utils/gemini.js` | ja |
-| `WEB_BASE_URL`, `WEB_PORT` | Web-Spielplan (`https://dagon.at/sh`, Standard-Port 3000); ohne URL aus | ja |
+| `WEB_BASE_URL`, `WEB_PORT` | Web-Spielplan und Musik-Sendeseite (`https://dagon.at/sh`, Standard-Port 3000); ohne URL aus | ja |
 | `GUILD_ID` | Event-Autostart, ohne Wert übersprungen | **nein** |
 | `NTFY_URL`, `NTFY_TOKEN` | Fehler an ntfy | **nein** |
 | `OWNER_USER_ID` | wirkt nur bei `/testnotification`; für Fehler-DMs ist die ID in `src/index.js` fest eingetragen | **nein** |
@@ -56,4 +65,4 @@ Ping, wenn jemand X Minuten allein im überwachten Sprachkanal sitzt.
 - Container mit `network_mode: host`; Mounts: `/data`, `/hosting` (nur lesen), Docker-Socket.
 - Nginx: `deploy/nginx/dagon.at-sh.conf` leitet `dagon.at/sh/<code>/` an Port 3000 weiter (SSE: `proxy_buffering off`), auch für Werwolf.
 - Intents: Guilds, GuildMembers, GuildVoiceStates, GuildMessages, MessageContent, DirectMessages (GuildMembers und MessageContent im Developer Portal aktivieren).
-- Bot-Rechte je nach Funktion: Nachrichten senden/verwalten, @here/Rollen erwähnen, Nicknames verwalten, Rollen verwalten (über der Ping-Rolle), Mitglieder stummschalten, private Threads erstellen, Threads verwalten, Events verwalten.
+- Bot-Rechte je nach Funktion: Nachrichten senden/verwalten, @here/Rollen erwähnen, Nicknames verwalten, Rollen verwalten (über der Ping-Rolle), Mitglieder stummschalten, Verbinden und Sprechen, private Threads erstellen, Threads verwalten, Events verwalten.

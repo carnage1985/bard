@@ -50,6 +50,9 @@ module.exports = (client, logger = console) => {
       '`/ww start` · `/ww status` · `/ww abbrechen` · `/ww regeln`',
       '→ Werwolf im Sprachkanal (Rollen per DM, nachts stumm, Wolfs-Thread, Optionen in der Lobby).',
       '',
+      '`/musik start` · `/musik stop`',
+      '→ Musik vom PC in den Sprachkanal. *(Benötigt: Manage Server)*',
+      '',
       '`/chat message:` oder **@Bot** <Nachricht>',
       '→ Chattet mit dem Bot via AI. Schreibe `reset` als Nachricht um den Verlauf zu löschen.',
     ];
